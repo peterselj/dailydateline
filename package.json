@@ -1,0 +1,12 @@
+{
+  "name": "dateline",
+  "private": true,
+  "type": "module",
+  "description": "A daily family timeline game. Static site; no build step and no dependencies.",
+  "scripts": {
+    "test": "node --test tests/unit.test.mjs",
+    "serve": "node tests/server.mjs",
+    "e2e": "node tests/e2e.mjs",
+    "check": "npm test && npm run e2e"
+  }
+}
