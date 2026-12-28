@@ -14,6 +14,16 @@ import { daysBetween } from './time.js';
 export const EPOCH = '2026-12-20'; // day 0
 export const PLAYS = 8;            // cards you place each day
 
+// The deck grows in editions, so that adding cards never changes a day that is
+// already being played. An edition says from which day number (EPOCH is 0) how
+// many cards from the front of the deck are in play. New cards go at the end of
+// the deck with a new line here, starting where a cycle of the edition before
+// ends. `npm test` holds every edition to its recorded deals.
+export const EDITIONS = [
+  { from: 0, cards: 341 },
+  { from: 40, cards: 966 }, // Jan 29, 2027
+];
+
 function mulberry32(a) {
   return () => {
     a = (a + 0x6d2b79f5) | 0;
@@ -55,10 +65,11 @@ export function trickiest(deck, day) {
 
 const cycles = new Map();
 // Every day of one cycle: [{ anchor, dealt: [card index...], encore }]
-export function buildCycle(deck, cycle) {
-  const key = `${deck.length}:${cycle}`;
+export function buildCycle(deck, cycle, edition = 0) {
+  const key = `${deck.length}:${edition}:${cycle}`;
   if (cycles.has(key)) return cycles.get(key);
-  const pool = shuffledIndices(deck.length, (0x9e3779b9 ^ Math.imul(cycle + 1, 0x85ebca6b)) >>> 0);
+  const seed = 0x9e3779b9 ^ Math.imul(cycle + 1, 0x85ebca6b) ^ Math.imul(edition, 0xc2b2ae35);
+  const pool = shuffledIndices(deck.length, seed >>> 0);
   const days = [];
   const length = cycleLength(deck);
   let prev = null;
@@ -85,9 +96,13 @@ export function buildCycle(deck, cycle) {
 // The deal for a calendar day.
 export function dealFor(deck, dayId) {
   const n = daysBetween(EPOCH, dayId);
-  const length = cycleLength(deck);
-  const cycle = Math.floor(n / length);
-  return buildCycle(deck, cycle)[n - cycle * length];
+  let e = 0;
+  while (e + 1 < EDITIONS.length && n >= EDITIONS[e + 1].from) e++;
+  const inPlay = deck.slice(0, EDITIONS[e].cards);
+  const length = cycleLength(inPlay);
+  const since = n - EDITIONS[e].from;
+  const cycle = Math.floor(since / length);
+  return buildCycle(inPlay, cycle, e)[since - cycle * length];
 }
 
 // Slot k means "just before the k-th card on the timeline"; the last slot is
