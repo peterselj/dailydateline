@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DECK, CATEGORIES } from '../js/cards.js';
-import { PLAYS, EPOCH, buildCycle, cycleLength, dealFor, correctSlot, replay, shareText, streak, trickiest, dayNumber } from '../js/deal.js';
+import { createHash } from 'node:crypto';
+import { PLAYS, EPOCH, EDITIONS, buildCycle, cycleLength, dealFor, correctSlot, replay, shareText, streak, trickiest, dayNumber } from '../js/deal.js';
 import { addDays, dayId } from '../js/time.js';
 
 test('deck: every card is well formed and does not give its year away', () => {
@@ -34,10 +35,13 @@ test('deal: every day has one start card, 8 plays and no two cards from the same
 
 test('deal: no card repeats within a cycle, except the encore', () => {
   for (let cycle = -2; cycle < 60; cycle++) {
-    const days = buildCycle(DECK, cycle);
-    assert.equal(days.length, cycleLength(DECK));
-    const fresh = days.flatMap((d) => [d.anchor, ...d.dealt.filter((i) => i !== d.encore)]);
-    assert.equal(new Set(fresh).size, fresh.length, `cycle ${cycle}`);
+    EDITIONS.forEach(({ cards }, e) => {
+      const inPlay = DECK.slice(0, cards);
+      const days = buildCycle(inPlay, cycle, e);
+      assert.equal(days.length, cycleLength(inPlay));
+      const fresh = days.flatMap((d) => [d.anchor, ...d.dealt.filter((i) => i !== d.encore)]);
+      assert.equal(new Set(fresh).size, fresh.length, `edition ${e} cycle ${cycle}`);
+    });
   }
 });
 
@@ -120,4 +124,38 @@ test('streak: counts back from today, or from yesterday if today is unplayed', (
 test('dayId: the day turns over at midnight Eastern', () => {
   assert.equal(dayId(Date.parse('2026-12-21T04:59:00Z')), '2026-12-20');
   assert.equal(dayId(Date.parse('2026-12-21T05:00:00Z')), '2026-12-21');
+});
+
+// What each edition deals, as a fingerprint of card numbers and years (wording
+// can still be fixed). An edition's days run to the next edition, or 200 days.
+// A fingerprint must never change once that edition's first day has been played.
+const DEALT = ['e735d55bb0435ce2', '9b97afc40be99349'];
+const fingerprint = (from, to) => {
+  const days = [];
+  for (let n = from; n < to; n++) {
+    const d = dealFor(DECK, addDays(EPOCH, n));
+    days.push([d.anchor, ...d.dealt].map((i) => `${i}:${DECK[i][0]}`).join(','));
+  }
+  return createHash('sha256').update(days.join('|')).digest('hex').slice(0, 16);
+};
+
+test('editions: new cards never change a day that is already in play', () => {
+  assert.equal(EDITIONS.at(-1).cards, DECK.length, 'new cards need a new line in EDITIONS (js/deal.js)');
+  assert.equal(EDITIONS.length, DEALT.length, 'record the new edition in DEALT');
+  EDITIONS.forEach(({ from, cards }, e) => {
+    const next = EDITIONS[e + 1];
+    if (next) {
+      assert.ok(next.cards > cards && next.from > from);
+      assert.equal((next.from - from) % cycleLength(DECK.slice(0, cards)), 0, 'an edition starts where a cycle ends');
+    }
+    assert.equal(fingerprint(from, next ? next.from : from + 200), DEALT[e], `edition ${e} deals different cards than recorded`);
+  });
+});
+
+test('editions: a later edition\'s cards never show up before its first day', () => {
+  for (let n = -80; n < EDITIONS[1].from; n++) {
+    const d = dealFor(DECK, addDays(EPOCH, n));
+    assert.ok([d.anchor, ...d.dealt].every((i) => i < EDITIONS[0].cards), `day ${n}`);
+  }
+  assert.equal(dealFor(DECK, addDays(EPOCH, EDITIONS[1].from)).encore, null);
 });

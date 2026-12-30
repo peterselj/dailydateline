@@ -11,8 +11,9 @@ simple: no new steps, logins, banners or redirects.
 - `js/deal.js` holds all the rules as pure functions. One start card plus 8 dealt cards a day,
   the same for everyone, turning over at midnight Eastern (`js/config.js`).
 - A wrong card is moved to its right place, so everyone plays every card against the same timeline.
-- The deck is shuffled once per cycle (about 40 days) with no repeats, except that each day's
-  last card is yesterday's trickiest card back again.
+- The deck is shuffled once per cycle with no repeats, except that each day's last card is
+  yesterday's trickiest card back again. A cycle is about one day per 8 cards: 40 days for the
+  first 341 cards (to Jan 28, 2027), then 118 days for the 966-card deck.
 - Picks are kept in the phone's own storage. There is no shared scoreboard; people share a
   Wordle-style line of squares (green right, yellow one spot off, red further off) into the family chat.
   `shareText` must never carry a card, a year or a place on the timeline; a unit test holds it to that.
@@ -28,8 +29,12 @@ simple: no new steps, logins, banners or redirects.
 
 - One well-known event, one undisputed year, and wording that says which moment is meant
   ("opens on Broadway", "is published"). When in doubt, leave the card out.
-- Adding or removing a card reshuffles every day from today on. Publish deck changes just after
-  midnight Eastern, or two people can get different cards on the same day.
+- The deck grows in editions (`EDITIONS` in `js/deal.js`), so new cards never change a day already
+  in play. To add cards: put them at the end of `DECK`, add an `EDITIONS` line that starts where a
+  cycle of the last edition ends, and record its fingerprint in `DEALT` in `tests/unit.test.mjs`
+  (`npm test` fails until all three are done, and prints the fingerprint).
+- Never remove or reorder a card, or change its year, once its edition has started: that changes
+  days people have played. Fixing wording is safe at any time.
 
 ## Publishing
 
